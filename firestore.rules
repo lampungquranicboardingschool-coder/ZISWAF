@@ -1,0 +1,572 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable Hardened Helpers
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'lampungquranicboardingschool@gmail.com';
+    }
+
+    function userProfilePath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasRole(roles) {
+      return isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        (exists(userProfilePath())
+          && get(userProfilePath()).data.isActive == true
+          && get(userProfilePath()).data.role in roles)
+      );
+    }
+
+    function isAdmin() {
+      return hasRole(['admin']);
+    }
+
+    function isStaff() {
+      return hasRole(['admin', 'amil', 'bendahara', 'pimpinan']);
+    }
+
+    function isAmilOrAdmin() {
+      return hasRole(['admin', 'amil']);
+    }
+
+    function isBendaharaOrAdmin() {
+      return hasRole(['admin', 'bendahara']);
+    }
+
+    function isPimpinanOrAdmin() {
+      return hasRole(['admin', 'pimpinan']);
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isPosNumber(val) {
+      return (val is int || val is float) && val > 0;
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints (called on both create and update)
+    // ------------------------------------------------------------------
+    function isValidUserProfile(d) {
+      return d.uid is string && d.uid.size() >= 1 && d.uid.size() <= 128
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 120
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 160
+        && isOptString(d, 'phone', 32)
+        && d.role in ['admin', 'amil', 'bendahara', 'pimpinan', 'muzakki']
+        && d.isActive is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidInstitutionSetting(d) {
+      return d.name is string && d.name.size() >= 2 && d.name.size() <= 140
+        && isOptString(d, 'subtitle', 160)
+        && isOptString(d, 'address', 300)
+        && isOptString(d, 'phone', 40)
+        && isOptString(d, 'email', 120)
+        && isOptString(d, 'npwp', 40)
+        && isOptString(d, 'registrationNo', 80)
+        && isOptString(d, 'bankSummary', 400)
+        && isOptString(d, 'qrisLabel', 120)
+        && isOptString(d, 'leaderName', 120)
+        && isOptString(d, 'treasurerName', 120)
+        && d.updatedByUid is string && d.updatedByUid.size() <= 128
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidZisParameter(d) {
+      return d.paramKey is string && d.paramKey.size() >= 2 && d.paramKey.size() <= 64
+        && d.paramKey.matches('^[a-z0-9_]+$')
+        && d.label is string && d.label.size() >= 2 && d.label.size() <= 120
+        && isNonNegNumber(d.numericValue)
+        && d.unit is string && d.unit.size() >= 1 && d.unit.size() <= 40
+        && isOptString(d, 'description', 280)
+        && d.updatedByUid is string && d.updatedByUid.size() <= 128
+        && isOptString(d, 'updatedByName', 120)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidZisParameterHistory(d) {
+      return d.paramKey is string && d.paramKey.size() <= 64
+        && d.label is string && d.label.size() <= 120
+        && isNonNegNumber(d.oldValue)
+        && isNonNegNumber(d.newValue)
+        && d.unit is string && d.unit.size() <= 40
+        && d.reason is string && d.reason.size() >= 3 && d.reason.size() <= 280
+        && d.changedByUid is string && d.changedByUid == request.auth.uid
+        && isOptString(d, 'changedByName', 120)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidFundAccount(d) {
+      return d.code is string && d.code.size() >= 1 && d.code.size() <= 40
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 120
+        && d.fundType in ['zakat', 'infak_tidak_terikat', 'infak_terikat', 'amil']
+        && isNonNegNumber(d.balance)
+        && isNonNegNumber(d.totalIn)
+        && isNonNegNumber(d.totalOut)
+        && isOptString(d, 'description', 240)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidProgram(d) {
+      return d.code is string && d.code.size() >= 1 && d.code.size() <= 40
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 140
+        && d.category in ['pendidikan', 'kesehatan', 'ekonomi', 'kemanusiaan', 'dakwah']
+        && d.fundAccountId in ['zakat', 'infak_tidak_terikat', 'infak_terikat', 'amil']
+        && d.isRestricted is bool
+        && isNonNegNumber(d.targetAmount)
+        && isNonNegNumber(d.disbursedAmount)
+        && isOptString(d, 'description', 300)
+        && d.isActive is bool
+        && d.createdByUid is string && d.createdByUid.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMuzakki(d) {
+      return d.code is string && d.code.size() >= 1 && d.code.size() <= 40
+        && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 140
+        && d.muzakkiType in ['individu', 'lembaga']
+        && isOptString(d, 'nikMasked', 32)
+        && isOptString(d, 'phone', 32)
+        && isOptString(d, 'email', 160)
+        && isOptString(d, 'address', 280)
+        && d.ownerUid is string && d.ownerUid.size() <= 128
+        && d.consentAccepted is bool
+        && isNonNegNumber(d.totalDonated)
+        && d.createdByUid is string && d.createdByUid.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMustahik(d) {
+      return d.code is string && d.code.size() >= 1 && d.code.size() <= 40
+        && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 140
+        && isOptString(d, 'nikMasked', 32)
+        && isOptString(d, 'phone', 32)
+        && isOptString(d, 'address', 280)
+        && d.asnaf in ['fakir', 'miskin', 'amil', 'muallaf', 'riqab', 'gharim', 'fisabilillah', 'ibnu_sabil']
+        && d.eligibilityStatus in ['calon', 'layak', 'tidak_layak', 'ditangguhkan']
+        && isNonNegNumber(d.latestSurveyScore)
+        && isNonNegNumber(d.totalReceived)
+        && isNonNegNumber(d.assistanceCount)
+        && isOptString(d, 'notes', 300)
+        && d.createdByUid is string && d.createdByUid.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMustahikSurvey(d) {
+      return d.mustahikId is string && isValidId(d.mustahikId)
+        && isOptString(d, 'mustahikName', 140)
+        && d.surveyDate is string && d.surveyDate.size() <= 20
+        && d.surveyorUid is string && d.surveyorUid == request.auth.uid
+        && isOptString(d, 'surveyorName', 120)
+        && isNonNegNumber(d.dependents)
+        && isNonNegNumber(d.monthlyIncome)
+        && d.housingCondition in ['kurang_layak', 'sederhana', 'cukup']
+        && isNonNegNumber(d.score) && d.score <= 100
+        && d.recommendation in ['layak', 'tidak_layak', 'ditangguhkan']
+        && isOptString(d, 'notes', 400)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidReceipt(d) {
+      return d.receiptNo is string && d.receiptNo.size() >= 1 && d.receiptNo.size() <= 48
+        && d.transactionDate is string && d.transactionDate.size() <= 20
+        && d.muzakkiId is string && d.muzakkiId.size() <= 128
+        && d.muzakkiName is string && d.muzakkiName.size() <= 140
+        && d.ownerUid is string && d.ownerUid.size() <= 128
+        && d.fundAccountId in ['zakat', 'infak_tidak_terikat', 'infak_terikat', 'amil']
+        && isOptString(d, 'programId', 128)
+        && isOptString(d, 'programName', 140)
+        && d.category in ['zakat_fitrah', 'zakat_penghasilan', 'zakat_maal', 'zakat_emas_perak', 'zakat_perdagangan', 'zakat_pertanian', 'infak_bebas', 'infak_terikat', 'sedekah']
+        && d.method in ['tunai', 'transfer', 'qris', 'barang']
+        && isPosNumber(d.grossAmount)
+        && isNonNegNumber(d.amilRateSnapshot) && d.amilRateSnapshot <= 25
+        && isNonNegNumber(d.amilAmount)
+        && isNonNegNumber(d.netAmount)
+        && isOptString(d, 'goodsDescription', 240)
+        && isOptString(d, 'paymentReference', 120)
+        && isOptString(d, 'notes', 320)
+        && d.status in ['pending', 'verified', 'reversed']
+        && isOptString(d, 'reversalOfId', 128)
+        && isOptString(d, 'reversalReason', 280)
+        && d.createdByUid is string && d.createdByUid.size() <= 128
+        && isOptString(d, 'verifiedByUid', 128)
+        && isOptString(d, 'verifiedByName', 120)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidDisbursement(d) {
+      return d.requestNo is string && d.requestNo.size() >= 1 && d.requestNo.size() <= 48
+        && d.requestDate is string && d.requestDate.size() <= 20
+        && d.fundAccountId in ['zakat', 'infak_tidak_terikat', 'infak_terikat', 'amil']
+        && d.programId is string && d.programId.size() <= 128
+        && d.programName is string && d.programName.size() <= 140
+        && d.mustahikId is string && d.mustahikId.size() <= 128
+        && d.mustahikName is string && d.mustahikName.size() <= 140
+        && d.asnaf in ['fakir', 'miskin', 'amil', 'muallaf', 'riqab', 'gharim', 'fisabilillah', 'ibnu_sabil']
+        && isPosNumber(d.amount)
+        && d.purpose is string && d.purpose.size() >= 3 && d.purpose.size() <= 320
+        && d.status in ['diajukan', 'diverifikasi', 'disetujui', 'dicairkan', 'ditolak', 'dibalik']
+        && isOptString(d, 'handoverNote', 320)
+        && isOptString(d, 'handoverDate', 20)
+        && isOptString(d, 'rejectionReason', 280)
+        && isOptString(d, 'reversalReason', 280)
+        && d.requestedByUid is string && d.requestedByUid.size() <= 128
+        && d.requestedByName is string && d.requestedByName.size() <= 120
+        && isOptString(d, 'verifiedByUid', 128)
+        && isOptString(d, 'verifiedByName', 120)
+        && isOptString(d, 'approvedByUid', 128)
+        && isOptString(d, 'approvedByName', 120)
+        && isOptString(d, 'disbursedByUid', 128)
+        && isOptString(d, 'disbursedByName', 120)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(d) {
+      return d.entryNo is string && d.entryNo.size() >= 1 && d.entryNo.size() <= 48
+        && d.entryDate is string && d.entryDate.size() <= 20
+        && d.fundAccountId in ['zakat', 'infak_tidak_terikat', 'infak_terikat', 'amil']
+        && d.refType in ['receipt', 'amil_allocation', 'disbursement', 'reversal_receipt', 'reversal_disbursement', 'opening_balance']
+        && d.refId is string && d.refId.size() <= 128
+        && d.refNo is string && d.refNo.size() <= 64
+        && d.direction in ['in', 'out']
+        && isPosNumber(d.amount)
+        && isNonNegNumber(d.balanceAfter)
+        && d.note is string && d.note.size() <= 320
+        && d.createdByUid is string && d.createdByUid == request.auth.uid
+        && isOptString(d, 'createdByName', 120)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(d) {
+      return d.actorUid is string && d.actorUid == request.auth.uid
+        && d.actorName is string && d.actorName.size() <= 120
+        && d.actorRole is string && d.actorRole.size() <= 32
+        && d.action is string && d.action.size() <= 80
+        && d.entityType is string && d.entityType.size() <= 64
+        && d.entityId is string && d.entityId.size() <= 128
+        && d.summary is string && d.summary.size() <= 400
+        && d.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Collection Rules
+    // ------------------------------------------------------------------
+
+    // USERS (PII isolated: owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerifiedUser()
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'isActive', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'role', 'isActive', 'createdAt', 'updatedAt'])
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().isActive == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && incoming().role == 'admin') ||
+          (!isBootstrappedAdmin() && incoming().role == 'muzakki')
+        );
+      allow update: if isValidId(userId) && isVerifiedUser()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'isActive', 'updatedAt'])) ||
+          (userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // SETTINGS (Institution profile)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isVerifiedUser();
+      allow list: if false;
+      allow create: if isValidId(settingId) && settingId == 'institution'
+        && isAdmin()
+        && isValidInstitutionSetting(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && settingId == 'institution'
+        && isAdmin()
+        && isValidInstitutionSetting(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ZIS PARAMETERS (Readable by verified users for Zakat Calculator; Admin writes)
+    match /zisParameters/{paramKey} {
+      allow get: if isValidId(paramKey) && isVerifiedUser();
+      allow list: if isVerifiedUser();
+      allow create, update: if isValidId(paramKey)
+        && isAdmin()
+        && isValidZisParameter(incoming())
+        && incoming().paramKey == paramKey
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ZIS PARAMETER HISTORY (Append-only)
+    match /zisParameterHistory/{historyId} {
+      allow get: if isValidId(historyId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(historyId)
+        && isAdmin()
+        && isValidZisParameterHistory(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // FUND ACCOUNTS (PSAK 409 segregated funds; balance >= 0 enforced!)
+    match /fundAccounts/{fundId} {
+      allow get: if isValidId(fundId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(fundId)
+        && fundId in ['zakat', 'infak_tidak_terikat', 'infak_terikat', 'amil']
+        && isAdmin()
+        && isValidFundAccount(incoming())
+        && incoming().fundType == fundId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(fundId)
+        && isBendaharaOrAdmin()
+        && isValidFundAccount(incoming())
+        && incoming().code == existing().code
+        && incoming().fundType == existing().fundType
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'totalIn', 'totalOut', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // PROGRAMS (Readable by verified users so Muzakki can select Infak Terikat programs)
+    match /programs/{programId} {
+      allow get: if isValidId(programId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && (isStaff() || resource.data.isActive == true);
+      allow create: if isValidId(programId)
+        && (isAmilOrAdmin() || isBendaharaOrAdmin())
+        && isValidProgram(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(programId)
+        && (isAmilOrAdmin() || isBendaharaOrAdmin())
+        && isValidProgram(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'fundAccountId', 'isRestricted', 'targetAmount', 'description', 'isActive', 'updatedAt']) ||
+          (isBendaharaOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['disbursedAmount', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // MUZAKKI (PII scoped to Staff or Owner)
+    match /muzakki/{muzakkiId} {
+      allow get: if isValidId(muzakkiId) && isVerifiedUser() && (isStaff() || existing().ownerUid == request.auth.uid);
+      allow list: if isVerifiedUser() && (isStaff() || resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(muzakkiId)
+        && isVerifiedUser()
+        && isValidMuzakki(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAmilOrAdmin() || isBendaharaOrAdmin() || incoming().ownerUid == request.auth.uid);
+      allow update: if isValidId(muzakkiId)
+        && isVerifiedUser()
+        && isValidMuzakki(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAmilOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'muzakkiType', 'nikMasked', 'phone', 'email', 'address', 'consentAccepted', 'updatedAt'])) ||
+          (isBendaharaOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['totalDonated', 'updatedAt'])) ||
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'email', 'address', 'consentAccepted', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // MUSTAHIK (Staff only, PII protected)
+    match /mustahik/{mustahikId} {
+      allow get: if isValidId(mustahikId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(mustahikId)
+        && isAmilOrAdmin()
+        && isValidMustahik(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(mustahikId)
+        && isValidMustahik(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAmilOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'nikMasked', 'phone', 'address', 'asnaf', 'eligibilityStatus', 'latestSurveyScore', 'notes', 'updatedAt'])) ||
+          (isBendaharaOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['totalReceived', 'assistanceCount', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // MUSTAHIK SURVEYS (Append-only)
+    match /mustahikSurveys/{surveyId} {
+      allow get: if isValidId(surveyId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(surveyId)
+        && isAmilOrAdmin()
+        && isValidMustahikSurvey(incoming())
+        && exists(/databases/$(database)/documents/mustahik/$(incoming().mustahikId))
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // RECEIPTS (Penerimaan ZIS — verified transactions NEVER deleted!)
+    match /receipts/{receiptId} {
+      allow get: if isValidId(receiptId) && isVerifiedUser() && (isStaff() || existing().ownerUid == request.auth.uid);
+      allow list: if isVerifiedUser() && (isStaff() || resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(receiptId)
+        && isVerifiedUser()
+        && isValidReceipt(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          ((isAmilOrAdmin() || isBendaharaOrAdmin()) && incoming().status == 'pending') ||
+          (incoming().ownerUid == request.auth.uid && incoming().status == 'pending')
+        );
+      allow update: if isValidId(receiptId)
+        && isBendaharaOrAdmin()
+        && isValidReceipt(incoming())
+        && incoming().receiptNo == existing().receiptNo
+        && incoming().muzakkiId == existing().muzakkiId
+        && incoming().fundAccountId == existing().fundAccountId
+        && incoming().grossAmount == existing().grossAmount
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status != 'reversed'
+        && (
+          // Action: Bendahara verifies pending receipt
+          (existing().status == 'pending' && incoming().status == 'verified'
+            && incoming().verifiedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'verifiedByUid', 'verifiedByName', 'updatedAt'])) ||
+          // Action: Bendahara reverses verified receipt via jurnal pembalik
+          (existing().status == 'verified' && incoming().status == 'reversed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reversalReason', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // DISBURSEMENTS (Penyaluran ZIS — workflow state machine, NEVER deleted!)
+    match /disbursements/{disbursementId} {
+      allow get: if isValidId(disbursementId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(disbursementId)
+        && (isAmilOrAdmin() || isBendaharaOrAdmin())
+        && isValidDisbursement(incoming())
+        && incoming().status == 'diajukan'
+        && incoming().requestedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(disbursementId)
+        && isValidDisbursement(incoming())
+        && incoming().requestNo == existing().requestNo
+        && incoming().fundAccountId == existing().fundAccountId
+        && incoming().programId == existing().programId
+        && incoming().mustahikId == existing().mustahikId
+        && incoming().amount == existing().amount
+        && incoming().requestedByUid == existing().requestedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && !(existing().status in ['ditolak', 'dibalik'])
+        && (
+          // Action 1: Bendahara verifies (or rejects)
+          (isBendaharaOrAdmin() && existing().status == 'diajukan' && incoming().status in ['diverifikasi', 'ditolak']
+            && incoming().verifiedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'verifiedByUid', 'verifiedByName', 'rejectionReason', 'updatedAt'])) ||
+          // Action 2: Pimpinan approves (or rejects)
+          (isPimpinanOrAdmin() && existing().status == 'diverifikasi' && incoming().status in ['disetujui', 'ditolak']
+            && incoming().approvedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedByUid', 'approvedByName', 'rejectionReason', 'updatedAt'])) ||
+          // Action 3: Bendahara disburses (pencairan & bukti serah terima)
+          (isBendaharaOrAdmin() && existing().status == 'disetujui' && incoming().status == 'dicairkan'
+            && incoming().disbursedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'disbursedByUid', 'disbursedByName', 'handoverNote', 'handoverDate', 'updatedAt'])) ||
+          // Action 4: Bendahara reverses disbursed entry via jurnal pembalik
+          (isBendaharaOrAdmin() && existing().status == 'dicairkan' && incoming().status == 'dibalik'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reversalReason', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // LEDGER ENTRIES (Immutable PSAK 409 journal)
+    match /ledgerEntries/{entryId} {
+      allow get: if isValidId(entryId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(entryId)
+        && isBendaharaOrAdmin()
+        && isValidLedgerEntry(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // AUDIT LOGS (Immutable append-only)
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && hasRole(['admin', 'pimpinan', 'bendahara']);
+      allow list: if hasRole(['admin', 'pimpinan', 'bendahara']);
+      allow create: if isValidId(logId)
+        && isVerifiedUser()
+        && isValidAuditLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

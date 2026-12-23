@@ -1,0 +1,330 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Akun pengguna dan peran akses RBAC pada Sistem Manajemen ZIS.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "role": { "type": "string", "enum": ["admin", "amil", "bendahara", "pimpinan", "muzakki"] },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "isActive", "createdAt", "updatedAt"]
+    },
+    "InstitutionSetting": {
+      "title": "InstitutionSetting",
+      "description": "Profil lembaga/yayasan/pesantren dan daftar rekening resmi penerimaan ZIS.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "subtitle": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "npwp": { "type": "string", "maxLength": 40 },
+        "registrationNo": { "type": "string", "maxLength": 80 },
+        "bankSummary": { "type": "string", "maxLength": 400 },
+        "qrisLabel": { "type": "string", "maxLength": 120 },
+        "leaderName": { "type": "string", "maxLength": 120 },
+        "treasurerName": { "type": "string", "maxLength": 120 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "updatedByUid", "updatedAt"]
+    },
+    "ZisParameter": {
+      "title": "ZisParameter",
+      "description": "Parameter syariah dinamis (nisab, harga emas, harga beras, kadar zakat, porsi amil).",
+      "type": "object",
+      "properties": {
+        "paramKey": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9_]+$" },
+        "label": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "numericValue": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 280 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paramKey", "label", "numericValue", "unit", "updatedByUid", "updatedAt"]
+    },
+    "ZisParameterHistory": {
+      "title": "ZisParameterHistory",
+      "description": "Riwayat perubahan parameter syariah yang bersifat permanen (append-only).",
+      "type": "object",
+      "properties": {
+        "paramKey": { "type": "string", "maxLength": 64 },
+        "label": { "type": "string", "maxLength": 120 },
+        "oldValue": { "type": "number" },
+        "newValue": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 40 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 280 },
+        "changedByUid": { "type": "string", "maxLength": 128 },
+        "changedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paramKey", "label", "oldValue", "newValue", "unit", "reason", "changedByUid", "createdAt"]
+    },
+    "FundAccount": {
+      "title": "FundAccount",
+      "description": "Pos dana terpisah sesuai PSAK 409: Zakat, Infak Tidak Terikat, Infak Terikat, dan Dana Amil.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 120 },
+        "fundType": { "type": "string", "enum": ["zakat", "infak_tidak_terikat", "infak_terikat", "amil"] },
+        "balance": { "type": "number" },
+        "totalIn": { "type": "number" },
+        "totalOut": { "type": "number" },
+        "description": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "fundType", "balance", "totalIn", "totalOut", "updatedAt"]
+    },
+    "Program": {
+      "title": "Program",
+      "description": "Program penyaluran ZIS: pendidikan, kesehatan, ekonomi, kemanusiaan, dan dakwah.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["pendidikan", "kesehatan", "ekonomi", "kemanusiaan", "dakwah"] },
+        "fundAccountId": { "type": "string", "maxLength": 64 },
+        "isRestricted": { "type": "boolean" },
+        "targetAmount": { "type": "number" },
+        "disbursedAmount": { "type": "number" },
+        "description": { "type": "string", "maxLength": 300 },
+        "isActive": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "category", "fundAccountId", "isRestricted", "targetAmount", "disbursedAmount", "isActive", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Muzakki": {
+      "title": "Muzakki",
+      "description": "Data muzakki/donatur dengan penyamaran NIK sesuai prinsip UU PDP.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "muzakkiType": { "type": "string", "enum": ["individu", "lembaga"] },
+        "nikMasked": { "type": "string", "maxLength": 32 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 280 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "consentAccepted": { "type": "boolean" },
+        "totalDonated": { "type": "number" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "fullName", "muzakkiType", "consentAccepted", "totalDonated", "ownerUid", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Mustahik": {
+      "title": "Mustahik",
+      "description": "Data penerima manfaat ZIS yang dikelompokkan berdasarkan 8 asnaf.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "nikMasked": { "type": "string", "maxLength": 32 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 280 },
+        "asnaf": { "type": "string", "enum": ["fakir", "miskin", "amil", "muallaf", "riqab", "gharim", "fisabilillah", "ibnu_sabil"] },
+        "eligibilityStatus": { "type": "string", "enum": ["calon", "layak", "tidak_layak", "ditangguhkan"] },
+        "latestSurveyScore": { "type": "number" },
+        "totalReceived": { "type": "number" },
+        "assistanceCount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "fullName", "asnaf", "eligibilityStatus", "latestSurveyScore", "totalReceived", "assistanceCount", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "MustahikSurvey": {
+      "title": "MustahikSurvey",
+      "description": "Catatan survei kelayakan mustahik di lapangan.",
+      "type": "object",
+      "properties": {
+        "mustahikId": { "type": "string", "maxLength": 128 },
+        "mustahikName": { "type": "string", "maxLength": 140 },
+        "surveyDate": { "type": "string", "maxLength": 20 },
+        "surveyorUid": { "type": "string", "maxLength": 128 },
+        "surveyorName": { "type": "string", "maxLength": 120 },
+        "dependents": { "type": "number" },
+        "monthlyIncome": { "type": "number" },
+        "housingCondition": { "type": "string", "enum": ["kurang_layak", "sederhana", "cukup"] },
+        "score": { "type": "number" },
+        "recommendation": { "type": "string", "enum": ["layak", "tidak_layak", "ditangguhkan"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mustahikId", "surveyDate", "surveyorUid", "dependents", "monthlyIncome", "housingCondition", "score", "recommendation", "createdAt"]
+    },
+    "Receipt": {
+      "title": "Receipt",
+      "description": "Transaksi penerimaan ZIS (tunai, transfer, QRIS, barang) beserta alokasi porsi amil dan kuitansi.",
+      "type": "object",
+      "properties": {
+        "receiptNo": { "type": "string", "maxLength": 48 },
+        "transactionDate": { "type": "string", "maxLength": 20 },
+        "muzakkiId": { "type": "string", "maxLength": 128 },
+        "muzakkiName": { "type": "string", "maxLength": 140 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "fundAccountId": { "type": "string", "maxLength": 64 },
+        "programId": { "type": "string", "maxLength": 128 },
+        "programName": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "enum": ["zakat_fitrah", "zakat_penghasilan", "zakat_maal", "zakat_emas_perak", "zakat_perdagangan", "zakat_pertanian", "infak_bebas", "infak_terikat", "sedekah"] },
+        "method": { "type": "string", "enum": ["tunai", "transfer", "qris", "barang"] },
+        "grossAmount": { "type": "number" },
+        "amilRateSnapshot": { "type": "number" },
+        "amilAmount": { "type": "number" },
+        "netAmount": { "type": "number" },
+        "goodsDescription": { "type": "string", "maxLength": 240 },
+        "paymentReference": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 320 },
+        "status": { "type": "string", "enum": ["pending", "verified", "reversed"] },
+        "reversalOfId": { "type": "string", "maxLength": 128 },
+        "reversalReason": { "type": "string", "maxLength": 280 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptNo", "transactionDate", "muzakkiId", "muzakkiName", "ownerUid", "fundAccountId", "category", "method", "grossAmount", "amilRateSnapshot", "amilAmount", "netAmount", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Disbursement": {
+      "title": "Disbursement",
+      "description": "Pengajuan hingga pencairan penyaluran dana ZIS kepada mustahik sesuai 8 asnaf.",
+      "type": "object",
+      "properties": {
+        "requestNo": { "type": "string", "maxLength": 48 },
+        "requestDate": { "type": "string", "maxLength": 20 },
+        "fundAccountId": { "type": "string", "maxLength": 64 },
+        "programId": { "type": "string", "maxLength": 128 },
+        "programName": { "type": "string", "maxLength": 140 },
+        "mustahikId": { "type": "string", "maxLength": 128 },
+        "mustahikName": { "type": "string", "maxLength": 140 },
+        "asnaf": { "type": "string", "enum": ["fakir", "miskin", "amil", "muallaf", "riqab", "gharim", "fisabilillah", "ibnu_sabil"] },
+        "amount": { "type": "number" },
+        "purpose": { "type": "string", "minLength": 3, "maxLength": 320 },
+        "status": { "type": "string", "enum": ["diajukan", "diverifikasi", "disetujui", "dicairkan", "ditolak", "dibalik"] },
+        "handoverNote": { "type": "string", "maxLength": 320 },
+        "handoverDate": { "type": "string", "maxLength": 20 },
+        "rejectionReason": { "type": "string", "maxLength": 280 },
+        "reversalReason": { "type": "string", "maxLength": 280 },
+        "requestedByUid": { "type": "string", "maxLength": 128 },
+        "requestedByName": { "type": "string", "maxLength": 120 },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 120 },
+        "disbursedByUid": { "type": "string", "maxLength": 128 },
+        "disbursedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestNo", "requestDate", "fundAccountId", "programId", "programName", "mustahikId", "mustahikName", "asnaf", "amount", "purpose", "status", "requestedByUid", "requestedByName", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Entri buku besar mutasi dana dan jurnal pembalik (append-only, immutable).",
+      "type": "object",
+      "properties": {
+        "entryNo": { "type": "string", "maxLength": 48 },
+        "entryDate": { "type": "string", "maxLength": 20 },
+        "fundAccountId": { "type": "string", "maxLength": 64 },
+        "refType": { "type": "string", "enum": ["receipt", "amil_allocation", "disbursement", "reversal_receipt", "reversal_disbursement", "opening_balance"] },
+        "refId": { "type": "string", "maxLength": 128 },
+        "refNo": { "type": "string", "maxLength": 64 },
+        "direction": { "type": "string", "enum": ["in", "out"] },
+        "amount": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "note": { "type": "string", "maxLength": 320 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entryNo", "entryDate", "fundAccountId", "refType", "refId", "refNo", "direction", "amount", "balanceAfter", "note", "createdByUid", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Jejak audit permanen atas seluruh aktivitas penting pengguna.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 32 },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "entityType", "entityId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna dan penetapan peran RBAC."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/InstitutionSetting" },
+      "description": "Pengaturan profil lembaga/masjid/yayasan."
+    },
+    "/zisParameters/{paramKey}": {
+      "schema": { "$ref": "#/entities/ZisParameter" },
+      "description": "Parameter aktif nisab, harga emas, harga beras, kadar zakat, dan porsi amil."
+    },
+    "/zisParameterHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/ZisParameterHistory" },
+      "description": "Riwayat perubahan parameter syariah."
+    },
+    "/fundAccounts/{fundId}": {
+      "schema": { "$ref": "#/entities/FundAccount" },
+      "description": "Saldo terpisah Dana Zakat, Infak Tidak Terikat, Infak Terikat, dan Dana Amil."
+    },
+    "/programs/{programId}": {
+      "schema": { "$ref": "#/entities/Program" },
+      "description": "Program penyaluran ZIS."
+    },
+    "/muzakki/{muzakkiId}": {
+      "schema": { "$ref": "#/entities/Muzakki" },
+      "description": "Direktori muzakki/donatur."
+    },
+    "/mustahik/{mustahikId}": {
+      "schema": { "$ref": "#/entities/Mustahik" },
+      "description": "Direktori mustahik berdasarkan 8 asnaf."
+    },
+    "/mustahikSurveys/{surveyId}": {
+      "schema": { "$ref": "#/entities/MustahikSurvey" },
+      "description": "Riwayat survei kelayakan mustahik."
+    },
+    "/receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/Receipt" },
+      "description": "Transaksi penerimaan ZIS dan kuitansi otomatis."
+    },
+    "/disbursements/{disbursementId}": {
+      "schema": { "$ref": "#/entities/Disbursement" },
+      "description": "Pengajuan, verifikasi, persetujuan, dan pencairan penyaluran ZIS."
+    },
+    "/ledgerEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Jurnal mutasi dana dan jurnal pembalik."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Jejak audit sistem permanen."
+    }
+  }
+}

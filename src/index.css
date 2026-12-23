@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #F8F7F3;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F1EFE9;
+  --color-surface-tint: #EFF4F1;
+  --color-border-subtle: #E6E2D8;
+  --color-border-strong: #D3CEC0;
+
+  --color-ink: #182420;
+  --color-ink-secondary: #4D5E57;
+  --color-ink-muted: #6E7E77;
+
+  --color-emerald-deep: #0F5132;
+  --color-emerald-hover: #0B3D26;
+  --color-emerald-soft: #E6F0EB;
+  --color-gold: #A67C37;
+  --color-gold-soft: #F7F1E3;
+}
+
+@layer base {
+  html, body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-clean {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+}

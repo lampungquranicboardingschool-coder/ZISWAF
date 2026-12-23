@@ -1,0 +1,6 @@
+{
+  "name": "AmanahZIS — Sistem Manajemen ZIS",
+  "description": "Sistem Manajemen Zakat, Infak, dan Shodaqoh (ZIS) untuk yayasan, pesantren, dan lembaga pendidikan di Indonesia sesuai PSAK 409 dan UU No. 23 Tahun 2011.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
